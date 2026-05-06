@@ -1,0 +1,169 @@
+ <!DOCTYPE html><html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Caderno Digital</title>
+<style>
+body { font-family: Georgia, serif; margin:0; background:#fffafc; color:#4a4a4a; }
+header { background:linear-gradient(90deg,#f8d7e3,#fcefee); padding:15px; text-align:center; font-size:24px; }
+.toolbar { display:flex; flex-wrap:wrap; gap:10px; padding:10px; background:#fdeff5; }
+.editor { min-height:300px; padding:15px; margin:10px; border-radius:12px; background:white; box-shadow:0 0 10px rgba(0,0,0,0.1);} 
+button,select,input { border-radius:8px; border:1px solid #ddd; padding:5px; }
+.dark { background:#1e1e1e; color:#f1f1f1; }
+.dark .editor { background:#2c2c2c; }
+.dark .toolbar, .dark #listaPaginas { background:#2a2a2a; }
+#listaPaginas { padding:10px; background:#fff0f5; border-top:1px solid #ddd; }
+.paginasContainer { display:flex; overflow-x:auto; gap:10px; }
+.paginaItem { min-width:140px; padding:10px; background:white; border-radius:10px; cursor:pointer; font-size:12px; box-shadow:0 0 5px rgba(0,0,0,0.1); position:relative; }
+.dark .paginaItem { background:#3a3a3a; }
+.paginaItem.ativa { outline:2px solid #ff8fb1; }
+.paginaTitulo { font-weight:bold; font-size:13px; margin-bottom:5px; }
+.paginaPreview { font-size:11px; color:#777; height:30px; overflow:hidden; }
+.excluirBtn { position:absolute; top:5px; right:5px; border:none; background:#f8d7e3; cursor:pointer; font-size:10px; }
+</style>
+</head>
+<body>
+<header>Caderno Digital ✨</header><div class="toolbar">
+<input type="text" id="busca" placeholder="Buscar no Google">
+<button onclick="buscarGoogle()">Buscar</button><label>Fonte:</label> <select onchange="formatar('fontName', this.value)">
+
+<option value="Georgia">Georgia</option>
+<option value="Arial">Arial</option>
+<option value="Courier New">Courier</option>
+</select><label>Tamanho:</label> <button onclick="alterarTamanho(-2)">-</button> <button onclick="alterarTamanho(2)">+</button>
+
+<label>Cor:</label> <input type="color" onchange="formatar('foreColor', this.value)">
+
+<label>Marca:</label> <input type="color" onchange="formatar('hiliteColor', this.value)">
+
+<label>Fundo:</label> <input type="color" onchange="document.body.style.background=this.value">
+
+<input type="file" onchange="inserirImagem(event)">
+<button onclick="alternarTema()">Tema</button>
+<button onclick="novaPagina()">Nova</button>
+<button onclick="salvar()">Salvar</button>
+</div><div class="editor" contenteditable="true" id="editor"></div><div id="listaPaginas">
+<h4>Minhas páginas</h4>
+<div class="paginasContainer" id="paginasContainer"></div>
+</div><script>
+let paginas = JSON.parse(localStorage.getItem('paginas') || '[]');
+let paginaAtual = null;
+
+function salvarStorage(){
+  localStorage.setItem('paginas', JSON.stringify(paginas));
+}
+
+function formatar(cmd, value){
+  document.execCommand(cmd, false, value);
+}
+
+function atualizarLista(){
+  const container = document.getElementById('paginasContainer');
+  container.innerHTML = '';
+
+  paginas.forEach((p, i)=>{
+    let div = document.createElement('div');
+    div.className = 'paginaItem' + (i === paginaAtual ? ' ativa' : '');
+
+    let titulo = document.createElement('div');
+    titulo.className = 'paginaTitulo';
+    titulo.innerText = p.titulo || ('Página ' + (i+1));
+
+    titulo.ondblclick = ()=>{
+      let novo = prompt('Renomear página:', titulo.innerText);
+      if(novo){ paginas[i].titulo = novo; salvarStorage(); atualizarLista(); }
+    };
+
+    let preview = document.createElement('div');
+    preview.className = 'paginaPreview';
+    preview.textContent = p.conteudo.replace(/<[^>]*>/g,'').substring(0,50);
+
+    let excluir = document.createElement('button');
+    excluir.className = 'excluirBtn';
+    excluir.innerText = 'X';
+
+    excluir.onclick = (e)=>{
+      e.stopPropagation();
+      paginas.splice(i,1);
+      paginaAtual = null;
+      salvarStorage();
+      atualizarLista();
+      document.getElementById('editor').innerHTML = '';
+    };
+
+    div.onclick = ()=>{
+      document.getElementById('editor').innerHTML = p.conteudo;
+      paginaAtual = i;
+      atualizarLista();
+    };
+
+    div.appendChild(titulo);
+    div.appendChild(preview);
+    div.appendChild(excluir);
+    container.appendChild(div);
+  });
+}
+
+function buscarGoogle(){
+  let q = document.getElementById('busca').value;
+  if(q) window.open('https://www.google.com/search?q=' + encodeURIComponent(q));
+}
+
+function alterarTamanho(delta){
+  document.execCommand('fontSize', false, 3);
+  let fontElements = document.getElementsByTagName('font');
+  for(let i=0;i<fontElements.length;i++){
+    if(fontElements[i].size == '3'){
+      fontElements[i].removeAttribute('size');
+      let size = window.getComputedStyle(fontElements[i]).fontSize;
+      let newSize = parseInt(size) + delta;
+      fontElements[i].style.fontSize = newSize + 'px';
+    }
+  }
+}
+
+function inserirImagem(event){
+  const file = event.target.files[0];
+  if(!file || !file.type.startsWith('image/') || file.size > 2*1024*1024) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e){
+    document.execCommand('insertImage', false, e.target.result);
+  }
+  reader.readAsDataURL(file);
+}
+
+function novaPagina(){
+  document.getElementById('editor').innerHTML = '';
+  paginaAtual = null;
+  atualizarLista();
+}
+
+function salvar(){
+  const conteudo = document.getElementById('editor').innerHTML;
+
+  if(paginaAtual === null){
+    paginas.push({titulo:null, conteudo});
+    paginaAtual = paginas.length - 1;
+  } else {
+    paginas[paginaAtual].conteudo = conteudo;
+  }
+
+  salvarStorage();
+  atualizarLista();
+}
+
+function alternarTema(){
+  document.body.classList.toggle('dark');
+}
+
+setInterval(()=>{
+  if(paginaAtual !== null){
+    paginas[paginaAtual].conteudo = document.getElementById('editor').innerHTML;
+    salvarStorage();
+  }
+}, 5000);
+
+atualizarLista();
+</script></body>
+</html>
